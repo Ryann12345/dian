@@ -112,6 +112,10 @@ const props = defineProps({
   showCurrentTime: {
     type: Boolean,
     default: true
+  },
+  pricePlan: {
+    type: Object,
+    default: null
   }
 })
 
@@ -124,9 +128,13 @@ const dragType = ref(null)
 const dragStartX = ref(0)
 const dragStartSchedule = ref(null)
 
-const peakRanges = computed(() => electricityPrices.peak.ranges)
-const flatRanges = computed(() => electricityPrices.flat.ranges)
-const valleyRanges = computed(() => electricityPrices.valley.ranges)
+const currentPrices = computed(() => {
+  return props.pricePlan?.prices || electricityPrices
+})
+
+const peakRanges = computed(() => currentPrices.value.peak.ranges)
+const flatRanges = computed(() => currentPrices.value.flat.ranges)
+const valleyRanges = computed(() => currentPrices.value.valley.ranges)
 
 function getPeriodStyle(range) {
   const trackWidth = trackArea.value?.offsetWidth || 1
@@ -191,7 +199,7 @@ function formatBlockTime(device) {
 }
 
 function isPeakOverloaded(device) {
-  const cost = calculateCost(device)
+  const cost = calculateCost(device, null, currentPrices.value)
   const peakRatio = cost.breakdown.peak.cost / (cost.totalCost || 1)
   return peakRatio > 0.5
 }
@@ -356,7 +364,7 @@ watch(() => props.devices.length, () => {
 .time-labels {
   position: absolute;
   top: 0;
-  left: 60px;
+  left: 90px;
   right: 0;
   height: 35px;
   display: flex;
@@ -378,7 +386,7 @@ watch(() => props.devices.length, () => {
 .track-area {
   flex: 1;
   position: relative;
-  margin-left: 60px;
+  margin-left: 90px;
   margin-right: 10px;
   margin-top: 35px;
   margin-bottom: 10px;
@@ -538,7 +546,7 @@ watch(() => props.devices.length, () => {
   left: 0;
   top: 35px;
   bottom: 10px;
-  width: 60px;
+  width: 90px;
   pointer-events: none;
   z-index: 20;
 }
