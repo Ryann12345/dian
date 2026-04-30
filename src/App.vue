@@ -48,17 +48,15 @@
       <aside class="sidebar-left">
         <DevicePanel
           v-model:devices="devices"
-          v-model:selectedDevice="selectedDevice"
+          :selectedDevice="selectedDevice"
           @select="handleSelectDevice"
         />
       </aside>
       
       <section class="main-content">
         <TimeTrack
-          :devices="devices"
-          :selectedDevice="selectedDevice"
           v-model:devices="devices"
-          v-model:selectedDevice="selectedDevice"
+          :selectedDevice="selectedDevice"
           @select="handleSelectDevice"
           :show-current-time="true"
         />
@@ -68,8 +66,6 @@
         <CostPanel
           :devices="devices"
           :selected-device="selectedDevice"
-          v-model:devices="devices"
-          v-model:selected-device="selectedDevice"
           @select="handleSelectDevice"
           :show-savings="true"
         />
@@ -110,6 +106,8 @@ import CostPanel from './components/CostPanel.vue'
 import { defaultDevices, electricityPrices, calculateCost } from './data/devices'
 import { saveToStorage, loadFromStorage, clearStorage } from './utils/storage'
 
+const DATA_VERSION = 2
+
 const devices = ref([])
 const selectedDevice = ref(null)
 const saved = ref(true)
@@ -128,10 +126,76 @@ function updateCurrentTime() {
   })
 }
 
+function migrateDevice(device) {
+  const migrated = { ...device }
+  
+  if (!migrated.frequency || migrated.frequency < 1) {
+    migrated.frequency = 30
+  }
+  
+  if (!migrated.schedule) {
+    migrated.schedule = { start: 12, end: 13 }
+  }
+  
+  if (migrated.schedule.start < 0) {
+    migrated.schedule.start = 0
+  }
+  if (migrated.schedule.start > 24) {
+    migrated.schedule.start = 12
+  }
+  
+  if (migrated.schedule.end > 24) {
+    const duration = migrated.schedule.end - migrated.schedule.start
+    if (migrated.schedule.start >= 24) {
+      migrated.schedule.start = 0
+      migrated.schedule.end = Math.min(duration, 24)
+    } else {
+      migrated.schedule.end = 24
+    }
+  }
+  if (migrated.schedule.end < 0) {
+    migrated.schedule.end = migrated.schedule.start + 1
+  }
+  
+  if (migrated.schedule.start >= migrated.schedule.end) {
+    migrated.schedule.end = Math.min(migrated.schedule.start + 1, 24)
+  }
+  
+  if (!migrated.duration || migrated.duration <= 0) {
+    migrated.duration = migrated.schedule.end - migrated.schedule.start
+  }
+  
+  if (!migrated.power || migrated.power < 100) {
+    migrated.power = 1000
+  }
+  
+  return migrated
+}
+
+function needsMigration(stored) {
+  if (!stored) return true
+  if (!stored.version || stored.version < DATA_VERSION) return true
+  if (!stored.devices || stored.devices.length === 0) return true
+  
+  for (const device of stored.devices) {
+    if (!device.frequency || device.frequency < 10) return true
+    if (!device.schedule) return true
+    if (device.schedule && device.schedule.end > 24) return true
+  }
+  
+  return false
+}
+
 function initDevices() {
   const stored = loadFromStorage()
+  
   if (stored && stored.devices && stored.devices.length > 0) {
-    devices.value = [...stored.devices]
+    if (needsMigration(stored)) {
+      devices.value = defaultDevices.map(d => migrateDevice({ ...d }))
+      triggerSave()
+    } else {
+      devices.value = stored.devices.map(migrateDevice)
+    }
   } else {
     devices.value = [...defaultDevices]
     triggerSave()
@@ -147,6 +211,7 @@ function triggerSave() {
   
   saveDebounce = setTimeout(() => {
     saveToStorage({
+      version: DATA_VERSION,
       devices: devices.value.map(d => {
         const { calculatedCost, ...rest } = d
         return rest
