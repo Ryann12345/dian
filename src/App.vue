@@ -129,7 +129,7 @@ function updateCurrentTime() {
 function migrateDevice(device) {
   const migrated = { ...device }
   
-  if (!migrated.frequency || migrated.frequency < 1) {
+  if (!migrated.frequency || migrated.frequency < 10) {
     migrated.frequency = 30
   }
   
@@ -189,15 +189,11 @@ function needsMigration(stored) {
 function initDevices() {
   const stored = loadFromStorage()
   
-  if (stored && stored.devices && stored.devices.length > 0) {
-    if (needsMigration(stored)) {
-      devices.value = defaultDevices.map(d => migrateDevice({ ...d }))
-      triggerSave()
-    } else {
-      devices.value = stored.devices.map(migrateDevice)
-    }
+  if (stored && stored.devices && stored.devices.length > 0 && !needsMigration(stored)) {
+    devices.value = stored.devices.map(migrateDevice)
   } else {
-    devices.value = [...defaultDevices]
+    clearStorage()
+    devices.value = defaultDevices.map(d => migrateDevice({ ...d }))
     triggerSave()
   }
 }
