@@ -49,7 +49,8 @@
           <div class="stat-item">
             <span class="label">功率</span>
             <el-input-number 
-              v-model="device.power" 
+              :model-value="device.power" 
+              @update:model-value="updateDeviceParam(device.id, 'power', $event)"
               :min="100" 
               :max="10000"
               :step="100"
@@ -61,7 +62,8 @@
           <div class="stat-item">
             <span class="label">频率</span>
             <el-input-number 
-              v-model="device.frequency" 
+              :model-value="device.frequency" 
+              @update:model-value="updateDeviceParam(device.id, 'frequency', $event)"
               :min="1" 
               :max="30"
               size="small"
@@ -72,7 +74,8 @@
           <div class="stat-item">
             <span class="label">时长</span>
             <el-input-number 
-              v-model="device.duration" 
+              :model-value="device.duration" 
+              @update:model-value="updateDeviceDuration(device.id, $event)"
               :min="0.5" 
               :max="24"
               :step="0.5"
@@ -214,6 +217,34 @@ function getCostColor(cost) {
 
 function selectDevice(device) {
   emit('select', device)
+}
+
+function updateDeviceParam(deviceId, param, value) {
+  const newDevices = props.devices.map(d => {
+    if (d.id === deviceId) {
+      return { ...d, [param]: value }
+    }
+    return d
+  })
+  emit('update:devices', newDevices)
+}
+
+function updateDeviceDuration(deviceId, newDuration) {
+  const newDevices = props.devices.map(d => {
+    if (d.id === deviceId) {
+      const newSchedule = {
+        start: d.schedule.start,
+        end: Math.min(d.schedule.start + newDuration, 24)
+      }
+      return { 
+        ...d, 
+        duration: newDuration,
+        schedule: newSchedule
+      }
+    }
+    return d
+  })
+  emit('update:devices', newDevices)
 }
 
 function addDevice() {

@@ -356,7 +356,7 @@ watch(() => props.devices.length, () => {
 .time-labels {
   position: absolute;
   top: 0;
-  left: 60px;
+  left: 90px;
   right: 0;
   height: 35px;
   display: flex;
@@ -378,7 +378,7 @@ watch(() => props.devices.length, () => {
 .track-area {
   flex: 1;
   position: relative;
-  margin-left: 60px;
+  margin-left: 90px;
   margin-right: 10px;
   margin-top: 35px;
   margin-bottom: 10px;
@@ -538,7 +538,7 @@ watch(() => props.devices.length, () => {
   left: 0;
   top: 35px;
   bottom: 10px;
-  width: 60px;
+  width: 90px;
   pointer-events: none;
   z-index: 20;
 }

@@ -44,11 +44,15 @@
     <div class="monthly-bill">
       <div class="bill-header">
         <h4>月账单预估</h4>
-        <el-tag :type="billTrend >= 0 ? 'danger' : 'success'">
-          <el-icon v-if="billTrend > 0"><ArrowUp /></el-icon>
-          <el-icon v-else><ArrowDown /></el-icon>
-          {{ Math.abs(billTrend).toFixed(1) }}%
-        </el-tag>
+        <div class="budget-info" v-if="monthlyBudget > 0">
+          <span class="budget-label">预算: ¥{{ monthlyBudget }}</span>
+          <el-progress 
+            :percentage="budgetPercent" 
+            :color="budgetColor"
+            :stroke-width="10"
+            style="width: 100px;"
+          />
+        </div>
       </div>
       <div class="bill-value">
         <span class="currency">¥</span>
@@ -108,7 +112,7 @@
           >
             <span class="color-dot" :style="{ backgroundColor: device.color }"></span>
             <span class="device-name">{{ device.name }}</span>
-            <span class="device-cost">¥{{ device.calculatedCost?.totalCost?.toFixed(2) || '0' }}</span>
+            <span class="device-cost">¥{{ device.calculatedCost?.totalCost?.toFixed(2) || '0.00' }}</span>
           </div>
         </div>
       </div>
@@ -127,7 +131,7 @@
         </div>
         <div class="saving-item">
           <span class="saving-label">优化后</span>
-          <span class="saving-value optimized">¥{{ optimizedCost?.toFixed(2) || '0' }}</span>
+          <span class="saving-value optimized">¥{{ optimizedCost.toFixed(2) }}</span>
         </div>
       </div>
       
@@ -204,8 +208,8 @@ import {
 } from 'chart.js'
 import { 
   calculateCost, 
-  findOptimalSchedule, 
-  electricityPrices 
+  findOptimalSchedule,
+  electricityPrices
 } from '../data/devices'
 
 ChartJS.register(
@@ -230,6 +234,14 @@ const props = defineProps({
   showSavings: {
     type: Boolean,
     default: true
+  },
+  pricePlan: {
+    type: Object,
+    default: null
+  },
+  monthlyBudget: {
+    type: Number,
+    default: 0
   }
 })
 
@@ -241,13 +253,27 @@ const showComparison = ref(false)
 const pieChartRef = ref(null)
 const barChartRef = ref(null)
 
+const currentPrices = computed(() => {
+  if (props.pricePlan && props.pricePlan.prices) {
+    return props.pricePlan.prices
+  }
+  return electricityPrices
+})
+
 const hasDevices = computed(() => props.devices.length > 0)
 
 const devicesWithCost = computed(() => {
-  return props.devices.map(device => ({
-    ...device,
-    calculatedCost: calculateCost(device)
-  }))
+  if (!props.devices || props.devices.length === 0) {
+    return []
+  }
+  
+  return props.devices.map(device => {
+    const cost = calculateCost(device, null, currentPrices.value)
+    return {
+      ...device,
+      calculatedCost: cost
+    }
+  })
 })
 
 const totalCost = computed(() => {
@@ -258,10 +284,10 @@ const totalCost = computed(() => {
   
   for (const device of devicesWithCost.value) {
     if (device.calculatedCost) {
-      peak += device.calculatedCost.breakdown.peak.cost
-      flat += device.calculatedCost.breakdown.flat.cost
-      valley += device.calculatedCost.breakdown.valley.cost
-      total += device.calculatedCost.totalCost
+      peak += device.calculatedCost.breakdown?.peak?.cost || 0
+      flat += device.calculatedCost.breakdown?.flat?.cost || 0
+      valley += device.calculatedCost.breakdown?.valley?.cost || 0
+      total += device.calculatedCost.totalCost || 0
     }
   }
   
@@ -279,14 +305,26 @@ const peakRatio = computed(() => {
   return (totalCost.value.peak / totalCost.value.total) * 100
 })
 
-const billTrend = computed(() => {
-  return peakRatio.value > 30 ? (peakRatio.value - 30) : -(30 - peakRatio.value)
+const budgetPercent = computed(() => {
+  if (props.monthlyBudget <= 0) return 0
+  return Math.min(100, (totalCost.value.total / props.monthlyBudget) * 100)
+})
+
+const budgetColor = computed(() => {
+  const ratio = budgetPercent.value
+  if (ratio >= 95) return '#ef4444'
+  if (ratio >= 80) return '#eab308'
+  return '#22c55e'
 })
 
 const devicesWithOptimization = computed(() => {
+  if (!props.devices || props.devices.length === 0) {
+    return []
+  }
+  
   return props.devices.map(device => {
-    const currentCost = calculateCost(device)
-    const optimalSchedule = findOptimalSchedule(device)
+    const currentCost = calculateCost(device, null, currentPrices.value)
+    const optimalSchedule = findOptimalSchedule(device, currentPrices.value)
     const optimalCost = optimalSchedule?.cost || currentCost
     const savings = currentCost.totalCost - optimalCost.totalCost
     
@@ -318,6 +356,23 @@ const savingsPercent = computed(() => {
 const alerts = computed(() => {
   const alertList = []
   
+  if (props.monthlyBudget > 0) {
+    const budgetRatio = totalCost.value.total / props.monthlyBudget
+    if (budgetRatio >= 0.95) {
+      alertList.push({
+        type: 'warning',
+        title: '紧急：已接近或超过预算',
+        description: `当前费用 ¥${totalCost.value.total.toFixed(2)}，已达到预算的 ${(budgetRatio * 100).toFixed(1)}%`
+      })
+    } else if (budgetRatio >= 0.8) {
+      alertList.push({
+        type: 'warning',
+        title: '提醒：已接近预算警告线',
+        description: `当前费用 ¥${totalCost.value.total.toFixed(2)}，已达到预算的 ${(budgetRatio * 100).toFixed(1)}%`
+      })
+    }
+  }
+  
   if (peakRatio.value > 50) {
     alertList.push({
       type: 'warning',
@@ -326,7 +381,7 @@ const alerts = computed(() => {
     })
   }
   
-  if (peakRatio.value > 30) {
+  if (peakRatio.value > 30 && peakRatio.value <= 50) {
     alertList.push({
       type: 'warning',
       title: '峰占比偏高',
@@ -342,7 +397,7 @@ const alerts = computed(() => {
     })
   }
   
-  if (peakRatio.value <= 30 && savingsAmount.value === 0) {
+  if (peakRatio.value <= 30 && savingsAmount.value === 0 && totalCost.value.total > 0) {
     alertList.push({
       type: 'success',
       title: '用电方案优秀',
@@ -485,7 +540,7 @@ async function applyOptimizedSchedule() {
     await new Promise(resolve => setTimeout(resolve, 500))
     
     const newDevices = props.devices.map(device => {
-      const optimal = findOptimalSchedule(device)
+      const optimal = findOptimalSchedule(device, currentPrices.value)
       if (optimal) {
         return {
           ...device,
@@ -525,6 +580,10 @@ onUnmounted(() => {
 })
 
 watch(() => props.devices, () => {
+  triggerRefresh()
+}, { deep: true })
+
+watch(() => props.pricePlan, () => {
   triggerRefresh()
 }, { deep: true })
 </script>
@@ -652,6 +711,18 @@ watch(() => props.devices, () => {
   font-size: 13px;
   font-weight: 600;
   color: #94a3b8;
+}
+
+.budget-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.budget-label {
+  font-size: 11px;
+  color: #64748b;
 }
 
 .bill-value {
