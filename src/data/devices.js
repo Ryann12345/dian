@@ -69,8 +69,83 @@ export function getPeriodOfHour(hour, prices = electricityPrices) {
   return { key: 'valley', ...prices.valley }
 }
 
+function calculateSegmentCost(device, schedule, prices, powerKw, frequencyMultiplier) {
+  let totalCost = 0
+  let totalKwh = 0
+  const breakdown = { peak: { cost: 0, kwh: 0 }, flat: { cost: 0, kwh: 0 }, valley: { cost: 0, kwh: 0 } }
+  
+  let currentHour = schedule.start
+  const endHour = schedule.end
+  
+  console.log('[calculateSegmentCost] Starting calculation:', {
+    device: device.name,
+    powerKw,
+    frequencyMultiplier,
+    schedule: { start: currentHour, end: endHour }
+  })
+  
+  while (currentHour < endHour) {
+    const currentFloor = Math.floor(currentHour)
+    const nextWholeHour = currentFloor + 1
+    
+    const segmentEnd = Math.min(nextWholeHour, endHour)
+    const hoursInSegment = segmentEnd - currentHour
+    
+    console.log('[calculateSegmentCost] Processing segment:', {
+      currentHour,
+      nextWholeHour,
+      segmentEnd,
+      hoursInSegment
+    })
+    
+    if (hoursInSegment <= 0) {
+      console.log('[calculateSegmentCost] Zero duration, breaking')
+      break
+    }
+    
+    const period = getPeriodOfHour(currentHour, prices)
+    
+    console.log('[calculateSegmentCost] Period:', {
+      hour: currentHour,
+      periodKey: period.key,
+      periodPrice: period.price
+    })
+    
+    const kwhInSegment = powerKw * hoursInSegment * frequencyMultiplier
+    const costInSegment = kwhInSegment * period.price
+    
+    console.log('[calculateSegmentCost] Cost for this segment:', {
+      kwhInSegment,
+      costInSegment
+    })
+    
+    totalKwh += kwhInSegment
+    totalCost += costInSegment
+    breakdown[period.key].kwh += kwhInSegment
+    breakdown[period.key].cost += costInSegment
+    
+    currentHour = segmentEnd
+  }
+  
+  console.log('[calculateSegmentCost] Final result:', {
+    totalCost,
+    totalKwh,
+    breakdown
+  })
+  
+  return { totalCost, totalKwh, breakdown }
+}
+
 export function calculateCost(device, schedule = null, prices = electricityPrices) {
+  console.log('[calculateCost] Called with:', {
+    device: device?.name,
+    schedule,
+    hasPrices: !!prices,
+    pricesKeys: prices ? Object.keys(prices) : null
+  })
+  
   if (!device) {
+    console.log('[calculateCost] No device, returning 0')
     return {
       totalCost: 0,
       totalKwh: 0,
@@ -79,7 +154,11 @@ export function calculateCost(device, schedule = null, prices = electricityPrice
   }
 
   const sch = schedule || device.schedule
+  
+  console.log('[calculateCost] Schedule:', sch)
+  
   if (!sch) {
+    console.log('[calculateCost] No schedule, returning 0')
     return {
       totalCost: 0,
       totalKwh: 0,
@@ -94,15 +173,27 @@ export function calculateCost(device, schedule = null, prices = electricityPrice
   const powerKw = (device.power || 0) / 1000
   const frequencyMultiplier = device.frequency || 30
   
-  let currentHour = sch.start
-  let endHour = sch.end
+  console.log('[calculateCost] Parameters:', {
+    powerKw,
+    frequencyMultiplier,
+    devicePower: device.power,
+    deviceFrequency: device.frequency
+  })
   
-  const handlesCrossMidnight = endHour > 24
+  const handlesCrossMidnight = sch.end > 24
+  
+  console.log('[calculateCost] Handles cross midnight:', handlesCrossMidnight)
+  
   if (handlesCrossMidnight) {
-    const fullDays = Math.floor(endHour / 24)
-    const remainderHours = endHour % 24
+    const fullDays = Math.floor(sch.end / 24)
+    const remainderHours = sch.end % 24
     
-    const firstDayCost = calculateSegmentCost(device, { start: currentHour, end: 24 }, prices, powerKw, frequencyMultiplier)
+    console.log('[calculateCost] Cross midnight calculation:', {
+      fullDays,
+      remainderHours
+    })
+    
+    const firstDayCost = calculateSegmentCost(device, { start: sch.start, end: 24 }, prices, powerKw, frequencyMultiplier)
     const lastDayCost = calculateSegmentCost(device, { start: 0, end: remainderHours }, prices, powerKw, frequencyMultiplier)
     
     totalCost = firstDayCost.totalCost + lastDayCost.totalCost
@@ -136,7 +227,7 @@ export function calculateCost(device, schedule = null, prices = electricityPrice
     Object.assign(breakdown, result.breakdown)
   }
   
-  return {
+  const finalResult = {
     totalCost: Math.round(totalCost * 100) / 100,
     totalKwh: Math.round(totalKwh * 100) / 100,
     breakdown: {
@@ -154,36 +245,10 @@ export function calculateCost(device, schedule = null, prices = electricityPrice
       }
     }
   }
-}
-
-function calculateSegmentCost(device, schedule, prices, powerKw, frequencyMultiplier) {
-  let totalCost = 0
-  let totalKwh = 0
-  const breakdown = { peak: { cost: 0, kwh: 0 }, flat: { cost: 0, kwh: 0 }, valley: { cost: 0, kwh: 0 } }
   
-  let currentHour = schedule.start
-  const endHour = schedule.end
+  console.log('[calculateCost] FINAL RESULT:', finalResult)
   
-  while (currentHour < endHour) {
-    const nextWholeHour = Math.ceil(currentHour)
-    const segmentEnd = Math.min(nextWholeHour, endHour)
-    const hoursInSegment = segmentEnd - currentHour
-    
-    if (hoursInSegment <= 0) break
-    
-    const period = getPeriodOfHour(currentHour, prices)
-    const kwhInSegment = powerKw * hoursInSegment * frequencyMultiplier
-    const costInSegment = kwhInSegment * period.price
-    
-    totalKwh += kwhInSegment
-    totalCost += costInSegment
-    breakdown[period.key].kwh += kwhInSegment
-    breakdown[period.key].cost += costInSegment
-    
-    currentHour = segmentEnd
-  }
-  
-  return { totalCost, totalKwh, breakdown }
+  return finalResult
 }
 
 export function findOptimalSchedule(device, prices = electricityPrices) {

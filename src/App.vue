@@ -97,6 +97,7 @@
           :selectedDevice="selectedDevice"
           @select="handleSelectDevice"
           :pricePlan="currentPricePlan"
+          :devices-with-cost="devicesWithCost"
         />
       </aside>
       
@@ -113,6 +114,7 @@
       <aside class="sidebar-right">
         <CostPanel
           :devices="devices"
+          :devices-with-cost="devicesWithCost"
           :selected-device="selectedDevice"
           @select="handleSelectDevice"
           :show-savings="true"
@@ -424,20 +426,39 @@ const currentPricePlan = computed(() => {
   return getPricePlanById(config.value.currentPricePlan)
 })
 
+const currentPrices = computed(() => {
+  return currentPricePlan.value?.prices || electricityPrices
+})
+
+const devicesWithCost = computed(() => {
+  if (!devices.value || devices.value.length === 0) {
+    return []
+  }
+  
+  return devices.value.map(device => {
+    const cost = calculateCost(device, null, currentPrices.value)
+    const optimalSchedule = findOptimalSchedule(device, currentPrices.value)
+    
+    return {
+      ...device,
+      calculatedCost: cost,
+      optimalSchedule
+    }
+  })
+})
+
 const totalCost = computed(() => {
   let total = 0
-  for (const device of devices.value) {
-    const cost = calculateCost(device)
-    total += cost.totalCost
+  for (const device of devicesWithCost.value) {
+    total += device.calculatedCost?.totalCost || 0
   }
   return total
 })
 
 const totalKwh = computed(() => {
   let total = 0
-  for (const device of devices.value) {
-    const cost = calculateCost(device)
-    total += cost.totalKwh
+  for (const device of devicesWithCost.value) {
+    total += device.calculatedCost?.totalKwh || 0
   }
   return total
 })
@@ -446,15 +467,13 @@ const savingsAmount = computed(() => {
   let currentTotal = 0
   let optimalTotal = 0
   
-  for (const device of devices.value) {
-    const currentCost = calculateCost(device)
-    currentTotal += currentCost.totalCost
+  for (const device of devicesWithCost.value) {
+    currentTotal += device.calculatedCost?.totalCost || 0
     
-    const optimalSchedule = findOptimalSchedule(device)
-    if (optimalSchedule) {
-      optimalTotal += optimalSchedule.cost.totalCost
+    if (device.optimalSchedule) {
+      optimalTotal += device.optimalSchedule.cost?.totalCost || device.calculatedCost?.totalCost || 0
     } else {
-      optimalTotal += currentCost.totalCost
+      optimalTotal += device.calculatedCost?.totalCost || 0
     }
   }
   
@@ -468,7 +487,7 @@ const reportData = computed(() => {
   const deviceCosts = []
   
   for (const device of devices.value) {
-    const cost = calculateCost(device)
+    const cost = calculateCost(device, null, currentPrices.value)
     peakCost += cost.breakdown.peak.cost
     flatCost += cost.breakdown.flat.cost
     valleyCost += cost.breakdown.valley.cost

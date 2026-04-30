@@ -158,7 +158,15 @@ const props = defineProps({
     type: Array,
     default: () => []
   },
+  devicesWithCost: {
+    type: Array,
+    default: () => []
+  },
   selectedDevice: {
+    type: Object,
+    default: null
+  },
+  pricePlan: {
     type: Object,
     default: null
   }
@@ -190,11 +198,19 @@ const iconOptions = [
 ]
 
 function getDeviceCost(device) {
-  return calculateCost(device)
+  const deviceWithCost = props.devicesWithCost.find(d => d.id === device.id)
+  if (deviceWithCost && deviceWithCost.calculatedCost) {
+    return deviceWithCost.calculatedCost
+  }
+  return {
+    totalCost: 0,
+    totalKwh: 0,
+    breakdown: { peak: { cost: 0, kwh: 0 }, flat: { cost: 0, kwh: 0 }, valley: { cost: 0, kwh: 0 } }
+  }
 }
 
 function getDeviceCostColor(device) {
-  const cost = calculateCost(device)
+  const cost = getDeviceCost(device)
   return getCostColor(cost)
 }
 

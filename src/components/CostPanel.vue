@@ -227,6 +227,10 @@ const props = defineProps({
     type: Array,
     default: () => []
   },
+  devicesWithCost: {
+    type: Array,
+    default: () => []
+  },
   selectedDevice: {
     type: Object,
     default: null
@@ -254,26 +258,11 @@ const pieChartRef = ref(null)
 const barChartRef = ref(null)
 
 const currentPrices = computed(() => {
-  if (props.pricePlan && props.pricePlan.prices) {
-    return props.pricePlan.prices
-  }
-  return electricityPrices
+  return props.pricePlan?.prices || electricityPrices
 })
 
-const hasDevices = computed(() => props.devices.length > 0)
-
-const devicesWithCost = computed(() => {
-  if (!props.devices || props.devices.length === 0) {
-    return []
-  }
-  
-  return props.devices.map(device => {
-    const cost = calculateCost(device, null, currentPrices.value)
-    return {
-      ...device,
-      calculatedCost: cost
-    }
-  })
+const hasDevices = computed(() => {
+  return props.devicesWithCost && props.devicesWithCost.length > 0
 })
 
 const totalCost = computed(() => {
@@ -282,7 +271,7 @@ const totalCost = computed(() => {
   let valley = 0
   let total = 0
   
-  for (const device of devicesWithCost.value) {
+  for (const device of props.devicesWithCost) {
     if (device.calculatedCost) {
       peak += device.calculatedCost.breakdown?.peak?.cost || 0
       flat += device.calculatedCost.breakdown?.flat?.cost || 0
@@ -295,7 +284,7 @@ const totalCost = computed(() => {
 })
 
 const totalKwh = computed(() => {
-  return devicesWithCost.value.reduce((sum, d) => {
+  return props.devicesWithCost.reduce((sum, d) => {
     return sum + (d.calculatedCost?.totalKwh || 0)
   }, 0)
 })
@@ -318,15 +307,15 @@ const budgetColor = computed(() => {
 })
 
 const devicesWithOptimization = computed(() => {
-  if (!props.devices || props.devices.length === 0) {
+  if (!props.devicesWithCost || props.devicesWithCost.length === 0) {
     return []
   }
   
-  return props.devices.map(device => {
-    const currentCost = calculateCost(device, null, currentPrices.value)
-    const optimalSchedule = findOptimalSchedule(device, currentPrices.value)
+  return props.devicesWithCost.map(device => {
+    const currentCost = device.calculatedCost
+    const optimalSchedule = device.optimalSchedule
     const optimalCost = optimalSchedule?.cost || currentCost
-    const savings = currentCost.totalCost - optimalCost.totalCost
+    const savings = (currentCost?.totalCost || 0) - (optimalCost?.totalCost || 0)
     
     return {
       ...device,
@@ -409,10 +398,10 @@ const alerts = computed(() => {
 })
 
 const pieChartData = computed(() => {
-  const labels = devicesWithCost.value.map(d => d.name)
-  const data = devicesWithCost.value.map(d => d.calculatedCost?.totalCost || 0)
-  const colors = devicesWithCost.value.map(d => d.color + 'cc')
-  const borders = devicesWithCost.value.map(d => d.color)
+  const labels = props.devicesWithCost.map(d => d.name)
+  const data = props.devicesWithCost.map(d => d.calculatedCost?.totalCost || 0)
+  const colors = props.devicesWithCost.map(d => d.color + 'cc')
+  const borders = props.devicesWithCost.map(d => d.color)
   
   return {
     labels,
