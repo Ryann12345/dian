@@ -4,17 +4,17 @@ export const defaultDevices = [
     name: '空调',
     icon: 'ColdDrink',
     power: 1500,
-    frequency: 1,
+    frequency: 30,
     duration: 8,
     color: '#3b82f6',
-    schedule: { start: 20, end: 28 }
+    schedule: { start: 12, end: 20 }
   },
   {
     id: 'waterheater',
     name: '热水器',
     icon: 'Sunset',
     power: 2000,
-    frequency: 1,
+    frequency: 30,
     duration: 2,
     color: '#ef4444',
     schedule: { start: 18, end: 20 }
@@ -24,17 +24,17 @@ export const defaultDevices = [
     name: '洗衣机',
     icon: 'Refrigerator',
     power: 500,
-    frequency: 1,
+    frequency: 30,
     duration: 1.5,
     color: '#22c55e',
-    schedule: { start: 12, end: 13.5 }
+    schedule: { start: 8, end: 9.5 }
   },
   {
     id: 'dishwasher',
     name: '洗碗机',
     icon: 'Dish',
     power: 1200,
-    frequency: 1,
+    frequency: 30,
     duration: 1,
     color: '#8b5cf6',
     schedule: { start: 19, end: 20 }
@@ -44,10 +44,10 @@ export const defaultDevices = [
     name: '电动汽车',
     icon: 'Van',
     power: 3500,
-    frequency: 1,
+    frequency: 30,
     duration: 6,
     color: '#f59e0b',
-    schedule: { start: 22, end: 28 }
+    schedule: { start: 0, end: 6 }
   }
 ]
 
